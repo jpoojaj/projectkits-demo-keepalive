@@ -1,0 +1,47 @@
+name: Keep demo apps awake
+on:
+  schedule:
+    - cron: "17 */8 * * *"
+  workflow_dispatch:
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install browser
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Visit each app
+        run: |
+          cat > visit.py <<'PY'
+          from playwright.sync_api import sync_playwright
+          APPS = [
+            "https://pooja-ai-job-assistant.streamlit.app/",
+            "https://pooja-bizbrain-ai.streamlit.app/",
+            "https://pooja-empowerher.streamlit.app/",
+            "https://pooja-real-time-transaction-monitoring-system.streamlit.app/",
+            "https://heart-disease-transformer.streamlit.app/",
+          ]
+          with sync_playwright() as p:
+              b = p.chromium.launch()
+              for url in APPS:
+                  pg = b.new_page()
+                  try:
+                      pg.goto(url, wait_until="domcontentloaded", timeout=60000)
+                      pg.wait_for_timeout(8000)
+                      btn = pg.get_by_text("Yes, get this app back up!")
+                      if btn.count() > 0:
+                          btn.first.click()
+                          print(url, "was asleep, woke it")
+                          pg.wait_for_timeout(60000)
+                      ok = pg.locator("iframe").count() > 0
+                      print(url, "running" if ok else "NOT confirmed running")
+                  except Exception as e:
+                      print(url, "error", e)
+                  pg.close()
+              b.close()
+          PY
+          python visit.py
